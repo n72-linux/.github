@@ -1,0 +1,63 @@
+name: Publish APK
+
+on:
+  workflow_call:
+    inputs:
+      package_name:
+        required: true
+        type: string
+      artifact_name:
+        required: true
+        type: string
+    secrets:
+      APK_SIGN_KEY:
+        required: true
+      PACKAGES_DEPLOY_KEY:
+        required: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    container:
+      image: alpine:3.24
+    steps:
+      - name: Install tools
+        run: apk add --no-cache apk-tools git openssl tar grep
+
+      - name: Download package artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact_name }}
+          path: /tmp/incoming
+
+      - name: Safety check payload
+        run: |
+          for apk in /tmp/incoming/*.apk; do
+            case "$apk" in *firmware*) echo "Refusing firmware apk"; exit 1 ;; esac
+            if tar -tzf "$apk" | grep -qE '^lib/firmware/|snes9x|picodrive|mame2003'; then
+              echo "Refusing forbidden payload in $apk"
+              exit 1
+            fi
+          done
+
+      - name: Checkout packages repo & push index
+        uses: actions/checkout@v4
+        with:
+          repository: n72-linux/packages
+          ssh-key: ${{ secrets.PACKAGES_DEPLOY_KEY }}
+          path: packages
+
+      - name: Add package and update signed index
+        env:
+          N72_APK_KEY_PEM: ${{ secrets.APK_SIGN_KEY }}
+        run: |
+          printf '%s\n' "$N72_APK_KEY_PEM" > /tmp/n72-apk-key.rsa
+          chmod 600 /tmp/n72-apk-key.rsa
+          N72_APK_KEY=/tmp/n72-apk-key.rsa sh packages/scripts/add-pkg.sh /tmp/incoming/*.apk
+          rm -f /tmp/n72-apk-key.rsa
+          cd packages
+          git config user.name "n72-ci"
+          git config user.email "kailash.sudhakar@gmail.com"
+          git add -A
+          git commit -m "packages: publish ${{ inputs.package_name }}"
+          git push origin main
