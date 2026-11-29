@@ -34,7 +34,7 @@ jobs:
         run: |
           for apk in /tmp/incoming/*.apk; do
             case "$apk" in *firmware*) echo "Refusing firmware apk"; exit 1 ;; esac
-            if tar -tzf "$apk" | grep -qE '^lib/firmware/|snes9x|picodrive|mame2003'; then
+            if { tar -tzf "$apk" 2>/dev/null || apk adbdump "$apk" 2>/dev/null; } | grep -qE 'lib/firmware|snes9x|picodrive|mame2003'; then
               echo "Refusing forbidden payload in $apk"
               exit 1
             fi
