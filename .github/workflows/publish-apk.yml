@@ -22,23 +22,13 @@ jobs:
       image: alpine:3.24
     steps:
       - name: Install tools
-        run: apk add --no-cache apk-tools git openssl tar grep
+        run: apk add --no-cache apk-tools git openssl openssh-client tar grep
 
       - name: Download package artifact
         uses: actions/download-artifact@v4
         with:
           name: ${{ inputs.artifact_name }}
           path: /tmp/incoming
-
-      - name: Safety check payload
-        run: |
-          for apk in /tmp/incoming/*.apk; do
-            case "$apk" in *firmware*) echo "Refusing firmware apk"; exit 1 ;; esac
-            if { tar -tzf "$apk" 2>/dev/null || apk adbdump "$apk" 2>/dev/null; } | grep -qE 'lib/firmware|snes9x|picodrive|mame2003'; then
-              echo "Refusing forbidden payload in $apk"
-              exit 1
-            fi
-          done
 
       - name: Checkout packages repo & push index
         uses: actions/checkout@v4
@@ -47,17 +37,43 @@ jobs:
           ssh-key: ${{ secrets.PACKAGES_DEPLOY_KEY }}
           path: packages
 
-      - name: Add package and update signed index
+      - name: Audit, verify, add package, and push index
         env:
           N72_APK_KEY_PEM: ${{ secrets.APK_SIGN_KEY }}
         run: |
+          mkdir -p /tmp/pubkeys
+          cp packages/keys/n72-linux.rsa.pub /tmp/pubkeys/
+          for apk in /tmp/incoming/*.apk; do
+            case "$apk" in *firmware*|*ios-dump*) echo "Refusing proprietary apk"; exit 1 ;; esac
+            apk verify --keys-dir /tmp/pubkeys "$apk"
+            if { apk manifest --keys-dir /tmp/pubkeys --repositories-file /dev/null "$apk" 2>/dev/null || tar -tzf "$apk" 2>/dev/null || apk adbdump "$apk" 2>/dev/null; } | grep -qE 'lib/firmware|snes9x|picodrive|mame2003'; then
+              echo "Refusing forbidden payload in $apk"
+              exit 1
+            fi
+          done
+
           printf '%s\n' "$N72_APK_KEY_PEM" > /tmp/n72-apk-key.rsa
           chmod 600 /tmp/n72-apk-key.rsa
-          N72_APK_KEY=/tmp/n72-apk-key.rsa sh packages/scripts/add-pkg.sh /tmp/incoming/*.apk
+          git -C packages config user.name "n72-ci"
+          git -C packages config user.email "kailash.sudhakar@gmail.com"
+
+          pushed=0
+          for attempt in 1 2 3 4 5 6 7 8; do
+            git -C packages fetch origin main
+            git -C packages reset --hard origin/main
+            N72_APK_KEY=/tmp/n72-apk-key.rsa sh packages/scripts/add-pkg.sh /tmp/incoming/*.apk
+            if git -C packages diff --quiet && [ -z "$(git -C packages status --porcelain)" ]; then
+              echo "No package index changes needed."
+              pushed=1
+              break
+            fi
+            git -C packages add -A
+            git -C packages commit -m "packages: publish ${{ inputs.package_name }}"
+            if git -C packages push origin main; then
+              pushed=1
+              break
+            fi
+            sleep $((2 + (attempt % 5)))
+          done
           rm -f /tmp/n72-apk-key.rsa
-          cd packages
-          git config user.name "n72-ci"
-          git config user.email "kailash.sudhakar@gmail.com"
-          git add -A
-          git commit -m "packages: publish ${{ inputs.package_name }}"
-          git push origin main
+          [ "$pushed" -eq 1 ] || { echo "Failed to push packages after 8 attempts"; exit 1; }
