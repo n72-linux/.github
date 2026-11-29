@@ -4,6 +4,17 @@ Linux `7.3.6`, U-Boot, PowerVR MBX Lite 3D drivers, Alpine Linux `v3.24` (`armhf
 
 > **Zero Proprietary Blobs Policy:** None of the `n72-linux` repositories distribute Apple or Broadcom firmware, private keys, or non-commercial emulator cores. [`n72-install`](https://github.com/n72-linux/n72-linux/tree/main/installer) extracts the required firmware directly from your own jailbroken iPod touch 2G before assembling bootable images locally.
 
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center"><img src="screenshots/home.png" width="180" alt="Home screen with clock widget, app grid, and dock" /><br /><sub><b>Home &amp; iOS/Linux Apps</b></sub></td>
+    <td align="center"><img src="screenshots/shade.png" width="180" alt="Quick settings shade with Wi-Fi, Bluetooth, Night Shift, and brightness controls" /><br /><sub><b>Quick Settings Shade</b></sub></td>
+    <td align="center"><img src="screenshots/games.png" width="180" alt="Games launcher showing RetroArch titles" /><br /><sub><b>Games Launcher</b></sub></td>
+    <td align="center"><img src="screenshots/about.png" width="180" alt="About page showing S5L8720, Linux 7.3.6, memory, and battery" /><br /><sub><b>Device &amp; System Info</b></sub></td>
+  </tr>
+</table>
+
 ## Start Here
 
 - **[Latest Release (`v1.0.0`)](https://github.com/n72-linux/n72-linux/releases/tag/v1.0.0)** — Verified firmware-free kernel, DTB, U-Boot, initramfs, OS picker, and Alpine rootfs release assets
